@@ -169,22 +169,44 @@ action :deregister do
 end
 
 action :configure_keys do
-  begin
-    nmsp_keys = data_bag_item('passwords', 'nmspd-key-hashes')
-  rescue
-    nmsp_keys = nil
-  end
-
-  begin
-    if nmsp_keys.nil?
-      execute 'Configure service keys' do
-        command '/usr/lib/redborder/bin/rb_create_nmsp_keys.sh -fu &>> /var/log/configure_nmsp_keys.log'
+  # Proxies can not read the passwords data bag and do not get the manager keystore,
+  # they generate their own keys locally only the first time (the WLCs must trust them)
+  if new_resource.mode == 'proxy'
+    begin
+      service 'redborder-nmsp' do
+        service_name 'redborder-nmsp'
+        ignore_failure true
         action :nothing
-      end.run_action(:run)
+      end
 
-      Chef::Log.info('rb-nmsp service keys has been configured')
+      execute 'Configure local service keys' do
+        command '/usr/lib/redborder/bin/rb_create_local_nmsp_keys.sh -f &>> /var/log/configure_nmsp_keys.log'
+        only_if { ::File.exist?('/usr/lib/redborder/bin/rb_create_local_nmsp_keys.sh') }
+        not_if { ::File.exist?('/etc/redborder-nmsp/aes.keystore') }
+        ignore_failure true
+        notifies :restart, 'service[redborder-nmsp]', :delayed
+      end
+    rescue => e
+      Chef::Log.error(e.message)
     end
-  rescue => e
-    Chef::Log.error(e.message)
+  else
+    begin
+      nmsp_keys = data_bag_item('passwords', 'nmspd-key-hashes')
+    rescue
+      nmsp_keys = nil
+    end
+
+    begin
+      if nmsp_keys.nil?
+        execute 'Configure service keys' do
+          command '/usr/lib/redborder/bin/rb_create_nmsp_keys.sh -fu &>> /var/log/configure_nmsp_keys.log'
+          action :nothing
+        end.run_action(:run)
+
+        Chef::Log.info('rb-nmsp service keys has been configured')
+      end
+    rescue => e
+      Chef::Log.error(e.message)
+    end
   end
 end
