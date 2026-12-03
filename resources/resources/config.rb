@@ -1,7 +1,7 @@
 # Cookbook:: rbnmsp
 # Resource:: config
 
-actions :add, :remove, :configure_keys, :register, :deregister
+actions :add, :remove, :configure_keys
 default_action :add
 
 attribute :config_dir, kind_of: String, default: '/etc/redborder-nmsp'
