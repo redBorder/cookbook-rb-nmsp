@@ -129,45 +129,6 @@ action :remove do
   end
 end
 
-action :register do
-  begin
-    unless node['redborder-nmsp']['registered']
-      query = {}
-      query['ID'] = "redborder-nmsp-#{node['hostname']}"
-      query['Name'] = 'redborder-nmsp'
-      query['Address'] = "#{node['ipaddress']}"
-      query['Port'] = 16113
-      json_query = Chef::JSONCompat.to_json(query)
-
-      execute 'Register service in consul' do
-        command "curl -X PUT http://localhost:8500/v1/agent/service/register -d '#{json_query}' &>/dev/null"
-        action :nothing
-      end.run_action(:run)
-
-      node.normal['rb-nmsp']['registered'] = true
-    end
-    Chef::Log.info('redborder-nmsp service has been registered in consul')
-  rescue => e
-    Chef::Log.error(e.message)
-  end
-end
-
-action :deregister do
-  begin
-    if node['redborder-nmsp']['registered']
-      execute 'Deregister service in consul' do
-        command "curl -X PUT http://localhost:8500/v1/agent/service/deregister/redborder-nmsp-#{node['hostname']} &>/dev/null"
-        action :nothing
-      end.run_action(:run)
-
-      node.normal['rb-nmsp']['registered'] = false
-    end
-    Chef::Log.info('redborder-nmsp service has been deregistered from consul')
-  rescue => e
-    Chef::Log.error(e.message)
-  end
-end
-
 action :configure_keys do
   # Proxies can not read the passwords data bag and do not get the manager keystore,
   # they generate their own keys locally only the first time (the WLCs must trust them)
