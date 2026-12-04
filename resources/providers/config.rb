@@ -44,28 +44,54 @@ action :add do
     unless db_redborder.empty?
       psql_name = db_redborder['database']
       psql_user = db_redborder['username']
-      psql_password = db_redborder['pass']
+      psql_password = OpenBao.ref('db_redborder', 'pass') if node.role?('manager')
       psql_port = db_redborder['port']
     end
 
-    template '/etc/redborder-nmsp/config.yaml' do
-      source 'rb-nmsp_config.yml.erb'
-      cookbook 'rbnmsp'
-      owner 'redborder-nmsp'
-      group 'redborder-nmsp'
-      mode '0640'
-      retries 2
-      variables(zk_hosts: hosts,
-                flow_nodes: flow_nodes,
-                cloudproxy_nodes: proxy_nodes,
-                db_name: psql_name,
-                db_hostname: db_redborder['hostname'],
-                db_pass: psql_password,
-                db_username: psql_user,
-                db_port: psql_port,
-                mode: mode)
-      notifies :restart, 'service[redborder-nmsp]', :delayed
-      action :create
+    nmsp_vars = { zk_hosts: hosts, flow_nodes: flow_nodes, cloudproxy_nodes: proxy_nodes, db_name: psql_name,
+                  db_hostname: db_redborder['hostname'], db_pass: psql_password, db_username: psql_user,
+                  db_port: psql_port, mode: mode }
+    if node.role?('manager')
+      openbao_secret_file 'redborder-nmsp-config' do
+        source 'rb-nmsp_config.yml.erb'
+        cookbook 'rbnmsp'
+        variables(nmsp_vars)
+        destination '/run/rb-secrets/redborder-nmsp/config.yaml'
+        owner 'root'
+        group 'redborder-nmsp'
+        mode '0640'
+        unit 'redborder-nmsp'
+      end
+
+      link '/etc/redborder-nmsp/config.yaml' do
+        to '/run/rb-secrets/redborder-nmsp/config.yaml'
+        notifies :restart, 'service[redborder-nmsp]', :delayed
+      end
+    else
+      # sensors have no OpenBao agent; they do not use PostgreSQL either
+      openbao_secret_file 'redborder-nmsp-config' do
+        source 'rb-nmsp_config.yml.erb'
+        cookbook 'rbnmsp'
+        destination '/run/rb-secrets/redborder-nmsp/config.yaml'
+        unit 'redborder-nmsp'
+        action :remove
+      end
+
+      link '/etc/redborder-nmsp/config.yaml' do
+        action :delete
+        only_if { ::File.symlink?('/etc/redborder-nmsp/config.yaml') }
+      end
+
+      template '/etc/redborder-nmsp/config.yaml' do
+        source 'rb-nmsp_config.yml.erb'
+        cookbook 'rbnmsp'
+        owner 'redborder-nmsp'
+        group 'redborder-nmsp'
+        mode '0640'
+        retries 2
+        variables(nmsp_vars)
+        notifies :restart, 'service[redborder-nmsp]', :delayed
+      end
     end
 
     link '/etc/redborder-nmsp/config.yml' do
