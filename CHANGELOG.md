@@ -1,6 +1,11 @@
 cookbook-rb-nmsp CHANGELOG
 ===============
 
+## 1.0.0
+
+  - david vhk
+    - [552fd39] update config file (#18)
+
 ## 0.0.14
 
   - manegron

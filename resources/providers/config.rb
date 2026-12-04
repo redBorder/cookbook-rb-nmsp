@@ -14,10 +14,23 @@ action :add do
       action :upgrade
     end
 
+    group 'redborder-nmsp' do
+      system true
+      action :create
+    end
+
+    user 'redborder-nmsp' do
+      system true
+      shell '/sbin/nologin'
+      home '/'
+      group 'redborder-nmsp'
+      action :create
+    end
+
     directory config_dir do
-      owner 'root'
-      group 'root'
-      mode '755'
+      owner 'redborder-nmsp'
+      group 'redborder-nmsp'
+      mode '0750'
       action :create
     end
 
@@ -31,54 +44,34 @@ action :add do
     unless db_redborder.empty?
       psql_name = db_redborder['database']
       psql_user = db_redborder['username']
-      psql_password = OpenBao.ref('db_redborder', 'pass') if node.role?('manager')
+      psql_password = db_redborder['pass']
       psql_port = db_redborder['port']
     end
 
-    nmsp_vars = { zk_hosts: hosts, flow_nodes: flow_nodes, cloudproxy_nodes: proxy_nodes, db_name: psql_name,
-                  db_hostname: db_redborder['hostname'], db_pass: psql_password, db_username: psql_user,
-                  db_port: psql_port, mode: mode }
-    if node.role?('manager')
-      openbao_secret_file 'redborder-nmsp-config' do
-        source 'rb-nmsp_config.yml.erb'
-        cookbook 'rbnmsp'
-        variables(nmsp_vars)
-        destination '/run/rb-secrets/redborder-nmsp/config.yml'
-        owner 'root'
-        group 'root'
-        mode '0600'
-        unit 'redborder-nmsp'
-      end
+    template '/etc/redborder-nmsp/config.yaml' do
+      source 'rb-nmsp_config.yml.erb'
+      cookbook 'rbnmsp'
+      owner 'redborder-nmsp'
+      group 'redborder-nmsp'
+      mode '0640'
+      retries 2
+      variables(zk_hosts: hosts,
+                flow_nodes: flow_nodes,
+                cloudproxy_nodes: proxy_nodes,
+                db_name: psql_name,
+                db_hostname: db_redborder['hostname'],
+                db_pass: psql_password,
+                db_username: psql_user,
+                db_port: psql_port,
+                mode: mode)
+      notifies :restart, 'service[redborder-nmsp]', :delayed
+      action :create
+    end
 
-      link '/etc/redborder-nmsp/config.yml' do
-        to '/run/rb-secrets/redborder-nmsp/config.yml'
-        notifies :restart, 'service[redborder-nmsp]', :delayed
-      end
-    else
-      # sensors have no OpenBao agent; they do not use PostgreSQL either (psql: false outside manager mode)
-      openbao_secret_file 'redborder-nmsp-config' do
-        source 'rb-nmsp_config.yml.erb'
-        cookbook 'rbnmsp'
-        destination '/run/rb-secrets/redborder-nmsp/config.yml'
-        unit 'redborder-nmsp'
-        action :remove
-      end
-
-      link '/etc/redborder-nmsp/config.yml' do
-        action :delete
-        only_if { ::File.symlink?('/etc/redborder-nmsp/config.yml') }
-      end
-
-      template '/etc/redborder-nmsp/config.yml' do
-        source 'rb-nmsp_config.yml.erb'
-        cookbook 'rbnmsp'
-        owner 'root'
-        group 'root'
-        mode '0644'
-        retries 2
-        variables(nmsp_vars)
-        notifies :restart, 'service[redborder-nmsp]', :delayed
-      end
+    link '/etc/redborder-nmsp/config.yml' do
+      to '/etc/redborder-nmsp/config.yaml'
+      owner 'redborder-nmsp'
+      group 'redborder-nmsp'
     end
 
     template '/etc/sysconfig/redborder-nmsp' do
@@ -102,9 +95,9 @@ action :add do
       cookbook_file '/etc/redborder-nmsp/aes.keystore' do
         source 'aes.keystore'
         cookbook 'rbnmsp'
-        owner 'root'
-        group 'root'
-        mode '0644'
+        owner 'redborder-nmsp'
+        group 'redborder-nmsp'
+        mode '0640'
         ignore_failure true
         notifies :restart, 'service[redborder-nmsp]', :delayed
       end
@@ -176,22 +169,44 @@ action :deregister do
 end
 
 action :configure_keys do
-  begin
-    nmsp_keys = data_bag_item('passwords', 'nmspd-key-hashes')
-  rescue
-    nmsp_keys = nil
-  end
-
-  begin
-    if nmsp_keys.nil?
-      execute 'Configure service keys' do
-        command '/usr/lib/redborder/bin/rb_create_nmsp_keys.sh -fu &>> /var/log/configure_nmsp_keys.log'
+  # Proxies can not read the passwords data bag and do not get the manager keystore,
+  # they generate their own keys locally only the first time (the WLCs must trust them)
+  if new_resource.mode == 'proxy'
+    begin
+      service 'redborder-nmsp' do
+        service_name 'redborder-nmsp'
+        ignore_failure true
         action :nothing
-      end.run_action(:run)
+      end
 
-      Chef::Log.info('rb-nmsp service keys has been configured')
+      execute 'Configure local service keys' do
+        command '/usr/lib/redborder/bin/rb_create_local_nmsp_keys.sh -f &>> /var/log/configure_nmsp_keys.log'
+        only_if { ::File.exist?('/usr/lib/redborder/bin/rb_create_local_nmsp_keys.sh') }
+        not_if { ::File.exist?('/etc/redborder-nmsp/aes.keystore') }
+        ignore_failure true
+        notifies :restart, 'service[redborder-nmsp]', :delayed
+      end
+    rescue => e
+      Chef::Log.error(e.message)
     end
-  rescue => e
-    Chef::Log.error(e.message)
+  else
+    begin
+      nmsp_keys = data_bag_item('passwords', 'nmspd-key-hashes')
+    rescue
+      nmsp_keys = nil
+    end
+
+    begin
+      if nmsp_keys.nil?
+        execute 'Configure service keys' do
+          command '/usr/lib/redborder/bin/rb_create_nmsp_keys.sh -fu &>> /var/log/configure_nmsp_keys.log'
+          action :nothing
+        end.run_action(:run)
+
+        Chef::Log.info('rb-nmsp service keys has been configured')
+      end
+    rescue => e
+      Chef::Log.error(e.message)
+    end
   end
 end
