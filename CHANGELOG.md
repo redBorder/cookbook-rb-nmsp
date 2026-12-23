@@ -1,6 +1,14 @@
 cookbook-rb-nmsp CHANGELOG
 ===============
 
+## 2.0.0
+
+  - Miguel Negrón
+    - [3b13b70] Merge pull request #19 from redBorder/improvement/#27292_remove_consul
+  - manegron
+    - [3b13b70] Merge pull request #19 from redBorder/improvement/#27292_remove_consul
+    - [d3850be] Remove consul dependencies
+
 ## 1.0.0
 
   - david vhk
