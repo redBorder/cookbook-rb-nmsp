@@ -1,6 +1,8 @@
 # Cookbook:: rbnmsp
 # Provider:: config
 
+include Rbnmsp::Helpers
+
 action :add do
   begin
     config_dir = new_resource.config_dir
@@ -34,11 +36,13 @@ action :add do
       action :create
     end
 
-    # Retrieve databag data
-    begin
-      db_redborder = data_bag_item('passwords', 'db_redborder', '/etc/chef/encrypted_data_bag_secret').to_hash
-    rescue
-      db_redborder = {}
+    # Retrieve databag data. Proxies can not read the passwords data bag and do
+    # not use it: postgresql is only enabled in managers and they make their own keys
+    db_redborder = {}
+    nmsp_keys = nil
+    unless mode == 'proxy'
+      db_redborder = (optional_data_bag_item('passwords', 'db_redborder') || {}).to_hash
+      nmsp_keys = optional_data_bag_item('passwords', 'nmspd-key-hashes')
     end
 
     unless db_redborder.empty?
@@ -83,12 +87,6 @@ action :add do
       retries 2
       variables(memory: memory)
       notifies :restart, 'service[redborder-nmsp]', :delayed
-    end
-
-    begin
-      nmsp_keys = data_bag_item('passwords', 'nmspd-key-hashes')
-    rescue
-      nmsp_keys = nil
     end
 
     if nmsp_keys
@@ -151,11 +149,7 @@ action :configure_keys do
       Chef::Log.error(e.message)
     end
   else
-    begin
-      nmsp_keys = data_bag_item('passwords', 'nmspd-key-hashes')
-    rescue
-      nmsp_keys = nil
-    end
+    nmsp_keys = optional_data_bag_item('passwords', 'nmspd-key-hashes')
 
     begin
       if nmsp_keys.nil?
