@@ -1,6 +1,14 @@
 cookbook-rb-nmsp CHANGELOG
 ===============
 
+## 2.1.0
+
+  - Miguel Negrón
+    - [7fbbafc] Merge pull request #20 from redBorder/improvement/optional_data_bag_items
+  - manegron
+    - [7fbbafc] Merge pull request #20 from redBorder/improvement/optional_data_bag_items
+    - [0dbb9fd] Do not read the passwords data bag in proxies and fix the db_redborder secret
+
 ## 2.0.0
 
   - Miguel Negrón
