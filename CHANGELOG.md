@@ -1,6 +1,14 @@
 cookbook-rb-nmsp CHANGELOG
 ===============
 
+## 2.2.0
+
+  - Miguel Negrón
+    - [df32fe5] Merge pull request #22 from redBorder/improvement/nmsp_keystore_data_bag
+  - manegron
+    - [df32fe5] Merge pull request #22 from redBorder/improvement/nmsp_keystore_data_bag
+    - [c943e66] Read the nmsp keystore from the encrypted item passwords/nmspd-keystore
+
 ## 2.1.1
 
   - Miguel Negrón
