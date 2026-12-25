@@ -1,6 +1,14 @@
 cookbook-rb-nmsp CHANGELOG
 ===============
 
+## 2.1.1
+
+  - Miguel Negrón
+    - [5e5f3d2] Merge pull request #21 from redBorder/bugfix/nmsp_keys_before_keystore
+  - manegron
+    - [5e5f3d2] Merge pull request #21 from redBorder/bugfix/nmsp_keys_before_keystore
+    - [99fab63] Make the nmsp keys before copying the keystore in managers
+
 ## 2.1.0
 
   - Miguel Negrón
