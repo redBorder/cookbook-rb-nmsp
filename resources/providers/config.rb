@@ -40,7 +40,7 @@ action :add do
     # not use it: postgresql is only enabled in managers and they make their own keys
     db_redborder = {}
     nmsp_keys = nil
-    keys_made_now = false
+    keystore = nil
     unless mode == 'proxy'
       db_redborder = (optional_data_bag_item('passwords', 'db_redborder') || {}).to_hash
       nmsp_keys = optional_data_bag_item('passwords', 'nmspd-key-hashes')
@@ -51,8 +51,9 @@ action :add do
       if nmsp_keys.nil?
         make_nmsp_keys
         nmsp_keys = optional_data_bag_item('passwords', 'nmspd-key-hashes')
-        keys_made_now = !nmsp_keys.nil?
       end
+
+      keystore = nmsp_keystore if nmsp_keys
     end
 
     unless db_redborder.empty?
@@ -99,11 +100,22 @@ action :add do
       notifies :restart, 'service[redborder-nmsp]', :delayed
     end
 
-    if keys_made_now
-      # The cookbook of this run was loaded before the keys were made, so it has no
-      # keystore yet: copy the one just made
-      remote_file '/etc/redborder-nmsp/aes.keystore' do
-        source "file://#{NMSP_LOCAL_KEYSTORE}"
+    if keystore
+      file NMSP_KEYSTORE do
+        content keystore
+        owner 'redborder-nmsp'
+        group 'redborder-nmsp'
+        mode '0640'
+        # it has the private key: do not print its diff in the chef-client log
+        sensitive true
+        notifies :restart, 'service[redborder-nmsp]', :delayed
+      end
+    # Keys made by an older rb_create_nmsp_keys.sh, whose keystore is not in passwords/nmspd-keystore
+    # yet: the manager that made them has it in its local copy of this cookbook (the cookbook of
+    # the run that made them does not have it yet), the others get it from this cookbook
+    elsif nmsp_keys && ::File.size?(NMSP_OLD_LOCAL_KEYSTORE)
+      remote_file NMSP_KEYSTORE do
+        source "file://#{NMSP_OLD_LOCAL_KEYSTORE}"
         owner 'redborder-nmsp'
         group 'redborder-nmsp'
         mode '0640'
@@ -113,7 +125,7 @@ action :add do
         notifies :restart, 'service[redborder-nmsp]', :delayed
       end
     elsif nmsp_keys
-      cookbook_file '/etc/redborder-nmsp/aes.keystore' do
+      cookbook_file NMSP_KEYSTORE do
         source 'aes.keystore'
         cookbook 'rbnmsp'
         owner 'redborder-nmsp'
