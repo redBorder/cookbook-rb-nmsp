@@ -40,9 +40,19 @@ action :add do
     # not use it: postgresql is only enabled in managers and they make their own keys
     db_redborder = {}
     nmsp_keys = nil
+    keys_made_now = false
     unless mode == 'proxy'
       db_redborder = (optional_data_bag_item('passwords', 'db_redborder') || {}).to_hash
       nmsp_keys = optional_data_bag_item('passwords', 'nmspd-key-hashes')
+
+      # The first manager with redborder-nmsp makes the keys of the cluster here, before
+      # the keystore is copied: done later, in configure_keys, the service started without
+      # it and failed until the next chef-client run
+      if nmsp_keys.nil?
+        make_nmsp_keys
+        nmsp_keys = optional_data_bag_item('passwords', 'nmspd-key-hashes')
+        keys_made_now = !nmsp_keys.nil?
+      end
     end
 
     unless db_redborder.empty?
@@ -89,13 +99,28 @@ action :add do
       notifies :restart, 'service[redborder-nmsp]', :delayed
     end
 
-    if nmsp_keys
+    if keys_made_now
+      # The cookbook of this run was loaded before the keys were made, so it has no
+      # keystore yet: copy the one just made
+      remote_file '/etc/redborder-nmsp/aes.keystore' do
+        source "file://#{NMSP_LOCAL_KEYSTORE}"
+        owner 'redborder-nmsp'
+        group 'redborder-nmsp'
+        mode '0640'
+        # it has the private key: do not print its diff in the chef-client log
+        sensitive true
+        ignore_failure true
+        notifies :restart, 'service[redborder-nmsp]', :delayed
+      end
+    elsif nmsp_keys
       cookbook_file '/etc/redborder-nmsp/aes.keystore' do
         source 'aes.keystore'
         cookbook 'rbnmsp'
         owner 'redborder-nmsp'
         group 'redborder-nmsp'
         mode '0640'
+        # it has the private key: do not print its diff in the chef-client log
+        sensitive true
         ignore_failure true
         notifies :restart, 'service[redborder-nmsp]', :delayed
       end
@@ -148,20 +173,8 @@ action :configure_keys do
     rescue => e
       Chef::Log.error(e.message)
     end
-  else
-    nmsp_keys = optional_data_bag_item('passwords', 'nmspd-key-hashes')
-
-    begin
-      if nmsp_keys.nil?
-        execute 'Configure service keys' do
-          command '/usr/lib/redborder/bin/rb_create_nmsp_keys.sh -fu &>> /var/log/configure_nmsp_keys.log'
-          action :nothing
-        end.run_action(:run)
-
-        Chef::Log.info('rb-nmsp service keys has been configured')
-      end
-    rescue => e
-      Chef::Log.error(e.message)
-    end
+  # :add already makes them in managers, this is for a configure_keys without :add
+  elsif optional_data_bag_item('passwords', 'nmspd-key-hashes').nil?
+    make_nmsp_keys
   end
 end
