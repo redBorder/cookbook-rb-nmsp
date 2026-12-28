@@ -1,6 +1,13 @@
 cookbook-rb-nmsp CHANGELOG
 ===============
 
+## 2.2.1
+
+  - Miguel Negrón
+    - [11d017d] Merge pull request #23 from redBorder/feature/sbom
+  - manegron
+    - [11d017d] Generate the SBOM and the vulnerability report of each release
+
 ## 2.2.0
 
   - Miguel Negrón
