@@ -1,6 +1,13 @@
 cookbook-rb-nmsp CHANGELOG
 ===============
 
+## 2.2.4
+
+  - Miguel Negrón
+    - [085d1cd] Merge pull request #29 from redBorder/improvement/#28026_cookbook_sbom_deps
+  - manegron
+    - [78ccbbd] Add the cookbook dependencies and the installed packages to the SBOM
+
 ## 2.2.3
 
   - Miguel Negrón
