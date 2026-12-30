@@ -1,6 +1,13 @@
 cookbook-rb-nmsp CHANGELOG
 ===============
 
+## 2.2.3
+
+  - Miguel Negrón
+    - [53cec61] Merge pull request #28 from redBorder/improvement/#28023_actions_node24
+  - manegron
+    - [09dde45] Update the pinned actions to their Node 24 versions
+
 ## 2.2.2
 
   - Miguel Negrón
