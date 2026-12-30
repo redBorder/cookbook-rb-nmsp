@@ -1,6 +1,13 @@
 cookbook-rb-nmsp CHANGELOG
 ===============
 
+## 2.2.2
+
+  - Miguel Negrón
+    - [b2fdf5a] Merge pull request #24 from redBorder/improvement/#27985_pin_ci_tools
+  - manegron
+    - [3c21c35] Pin the CI tools and restrict the workflow token
+
 ## 2.2.1
 
   - Miguel Negrón
